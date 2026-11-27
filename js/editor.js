@@ -260,9 +260,9 @@ const Editor = (() => {
         sec('Fotos y vídeos gratis'),
         h('button', { class: 'btn primary block', onclick: () => Medios.abrir((it) => {
           add(Medios.elemento(it));
-          add({ type: 'shape', forma: 'rect', w: 300, h: 28, x: 20, y: C ? Chispa.sizeOf(C)[1] - 48 : 480, text: 'Crédito: ' + Medios.credito(it), style: { bg: '#1E2A32', color: '#ffffff', radius: 8, fontSize: 14 } });
-        }) }, '🔎 Buscar en Pexels y Pixabay'),
-        h('p', { class: 'hint', text: 'Pega tu clave gratuita la primera vez. El crédito del autor se añade solo.' }),
+          add({ type: 'shape', forma: 'rect', w: 460, h: 28, x: 20, y: C ? Chispa.sizeOf(C)[1] - 48 : 480, text: 'Crédito: ' + Medios.credito(it), style: { bg: '#1E2A32', color: '#ffffff', radius: 8, fontSize: 14 } });
+        }) }, '🔎 Buscar foto o vídeo (NASA, Wikimedia, Pexels…)'),
+        h('p', { class: 'hint', text: 'NASA, Wikimedia y Openverse no piden clave; Pexels y Pixabay sí (gratis). El crédito del autor se añade solo.' }),
         sec('Imagen'),
         h('button', { class: 'btn block', onclick: () => fileIn.click() }, '⬆ Subir imagen'), fileIn,
         h('div', { class: 'row' }, urlIn, h('button', { class: 'btn sm', onclick: () => { if (!Chispa.safeImg(urlIn.value)) return App.toast('Pega un enlace que empiece por https://'); add({ type: 'image', w: 360, h: 240, src: urlIn.value, alt: '', style: { radius: 12 } }); } }, 'Añadir')),

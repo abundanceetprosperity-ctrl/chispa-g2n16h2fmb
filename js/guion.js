@@ -118,14 +118,13 @@ const Guion = (() => {
           const f2 = e.length < 90 ? 30 : e.length < 170 ? 26 : 22;
           const banda = e.length < 90 ? 120 : e.length < 170 ? 150 : 190;
           const m = Object.assign(opts.elemento(med, { x: 0, y: 0, w: 960, h: 540, radius: 0 }), { id: eid() });
+          const cr = opts.credito(med);
           paginas.push(pag({ color: C.ink }, [
             m,
             shape(0, 0, 960, banda, C.teal, { radius: 0 }),
             txt(e, 36, 14, 888, banda - 28, { color: C.white, fontSize: f2, bold: true, lineHeight: 1.25 }),
-            txt('Escena ' + k + ' de ' + total + (c.nombre ? ' · ' + c.nombre : ''), 36, banda + 8, 420, 26, { color: C.white, fontSize: 14, bold: true, bg: C.ink }),
-            Object.assign(shape(20, 500, 300, 26, C.ink, { radius: 8, color: C.white, fontSize: 14 }), { text: opts.credito(med) }),
-            back(), next()
-          ], 'fundido'));
+            txt('Escena ' + k + ' de ' + total + (c.nombre ? ' · ' + c.nombre : ''), 36, banda + 8, 420, 26, { color: C.white, fontSize: 14, bold: true, bg: C.ink })
+          ].concat(cr ? [Object.assign(shape(20, 500, 560, 26, C.ink, { radius: 8, color: C.white, fontSize: 14 }), { text: cr })] : [], [back(), next()]), 'fundido'));
           return;
         }
         const claro = k % 2 === 1;

@@ -46,19 +46,81 @@ const Medios = (() => {
     return (d.hits || []).map((p) => ({ tipo: 'foto', thumb: p.webformatURL, src: p.largeImageURL || p.webformatURL, autor: p.user, enlace: p.pageURL, fuente: 'Pixabay', alt: p.tags || '' }));
   }
 
-  /* Busca en los bancos con clave. fuente: 'ambos' | 'pexels' | 'pixabay'. */
+  const https = (u) => (u || '').replace(/^http:\/\//, 'https://');
+  const sinHtml = (t) => { const d = document.createElement('div'); d.innerHTML = t || ''; return (d.textContent || '').trim(); };
+
+  /* NASA: imágenes y vídeos de dominio público en su mayoría. Sin clave. */
+  async function nasa(q, tipo, n) {
+    const d = await getJson('https://images-api.nasa.gov/search?page_size=' + n + '&media_type=' + (tipo === 'video' ? 'video' : 'image') + '&q=' + encodeURIComponent(q));
+    const its = ((d.collection && d.collection.items) || []).filter((i) => i.data && i.data[0] && i.links && i.links[0]).slice(0, n);
+    const aut = (m) => m.photographer || m.secondary_creator || m.center || 'NASA';
+    if (tipo !== 'video') return its.map((i) => { const m = i.data[0]; const th = https(i.links[0].href); return { tipo: 'foto', thumb: th, src: th.replace('~thumb', '~medium'), autor: aut(m), enlace: 'https://images.nasa.gov/details/' + encodeURIComponent(m.nasa_id), fuente: 'NASA', alt: m.title || '' }; });
+    const vs = await Promise.all(its.map(async (i) => {
+      const m = i.data[0];
+      try {
+        const a = await getJson('https://images-api.nasa.gov/asset/' + encodeURIComponent(m.nasa_id));
+        const mp4 = ((a.collection && a.collection.items) || []).map((x) => https(x.href)).filter((u) => /\.mp4$/i.test(u));
+        const f = ['~medium', '~mobile', '~small', '~large'].map((k) => mp4.find((u) => u.indexOf(k) > -1)).find(Boolean) || mp4[0];
+        const th = https(i.links[0].href);
+        return f ? { tipo: 'video', thumb: th, src: f, poster: th, autor: aut(m), enlace: 'https://images.nasa.gov/details/' + encodeURIComponent(m.nasa_id), fuente: 'NASA', alt: m.title || '' } : null;
+      } catch (e) { return null; }
+    }));
+    return vs.filter(Boolean);
+  }
+
+  /* Wikimedia Commons: millones de ficheros libres. Sin clave. Los vídeos son .webm. */
+  async function wikimedia(q, tipo, n) {
+    const v = tipo === 'video';
+    const d = await getJson('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=' + n +
+      '&gsrsearch=' + encodeURIComponent(q + (v ? ' filetype:video' : ' filetype:bitmap')) +
+      '&prop=' + (v ? 'videoinfo&viprop=' : 'imageinfo&iiprop=') + 'url%7Cmime%7Cextmetadata' + (v ? '&viurlwidth=1280' : '&iiurlwidth=1280'));
+    return Object.values((d.query && d.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).map((p) => {
+      const i = (p.videoinfo || p.imageinfo || [])[0];
+      if (!i) return null;
+      const md = i.extmetadata || {};
+      const art = sinHtml(md.Artist && md.Artist.value).slice(0, 60) || 'Wikimedia Commons';
+      const lic = (md.LicenseShortName && md.LicenseShortName.value) || '';
+      const autor = art + (lic ? ' (' + lic + ')' : '');
+      const alt = sinHtml(md.ImageDescription && md.ImageDescription.value).slice(0, 120) || p.title.replace(/^File:/, '');
+      if (v) return /^video\//.test(i.mime) ? { tipo: 'video', thumb: https(i.thumburl || ''), src: https(i.url), poster: https(i.thumburl || ''), autor: autor, enlace: i.descriptionurl, fuente: 'Wikimedia', alt: alt } : null;
+      return /^image\/(jpeg|png|webp|gif)/.test(i.mime) ? { tipo: 'foto', thumb: https(i.thumburl || i.url), src: https(i.thumburl || i.url), autor: autor, enlace: i.descriptionurl, fuente: 'Wikimedia', alt: alt } : null;
+    }).filter(Boolean);
+  }
+
+  /* Openverse: fotos con licencia abierta de muchos sitios. Sin clave. Solo fotos. */
+  async function openverse(q, tipo, n) {
+    if (tipo === 'video') return [];
+    const d = await getJson('https://api.openverse.org/v1/images/?mature=false&page_size=' + n + '&q=' + encodeURIComponent(q));
+    return (d.results || []).map((p) => ({ tipo: 'foto', thumb: p.thumbnail || p.url, src: https(p.url), autor: (p.creator || 'Autor desconocido') + (p.license ? ' (CC ' + p.license.toUpperCase() + (p.license_version ? ' ' + p.license_version : '') + ')' : ''), enlace: p.foreign_landing_url, fuente: 'Openverse', alt: p.title || '' }));
+  }
+
+  const BANCOS = {
+    pexels: { nombre: 'Pexels', clave: 'pexels', f: pexels },
+    pixabay: { nombre: 'Pixabay', clave: 'pixabay', f: pixabay },
+    nasa: { nombre: 'NASA', f: nasa },
+    wikimedia: { nombre: 'Wikimedia', f: wikimedia },
+    openverse: { nombre: 'Openverse', f: openverse }
+  };
+
+  /* Busca en los bancos. fuente: 'todos' (los de clave que tengas + los libres) o el nombre de uno. */
   async function buscar(q, tipo, fuente, n) {
     await cargar();
     n = n || 12;
+    const ids = (fuente && BANCOS[fuente]) ? [fuente] : Object.keys(BANCOS);
     const jobs = [];
-    if (keys.pexels && fuente !== 'pixabay') jobs.push(pexels(q, tipo, n).catch((e) => { throw Object.assign(new Error('Pexels: ' + e.message), { prov: 'Pexels' }); }));
-    if (keys.pixabay && fuente !== 'pexels') jobs.push(pixabay(q, tipo, n).catch((e) => { throw Object.assign(new Error('Pixabay: ' + e.message), { prov: 'Pixabay' }); }));
+    ids.forEach((id) => {
+      const b = BANCOS[id];
+      if (b.clave && !keys[b.clave]) return;
+      jobs.push(b.f(q, tipo, n).catch((e) => { throw Object.assign(new Error(b.nombre + ': ' + e.message), { prov: b.nombre }); }));
+    });
     if (!jobs.length) throw new Error('sin-clave');
     const res = await Promise.allSettled(jobs);
-    const ok = res.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value);
-    if (!ok.length && res.every((r) => r.status === 'rejected')) throw res[0].reason;
-    // alternar resultados de los dos bancos
-    return ok;
+    const listas = res.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+    if (!listas.length) throw res[0].reason;
+    // alternar los resultados de los distintos bancos para que haya variedad
+    const out = [];
+    for (let i = 0; i < n * ids.length; i++) listas.forEach((l) => { if (l[i]) out.push(l[i]); });
+    return out.slice(0, n);
   }
 
   /* Convierte un resultado en un elemento de Chispa (a pantalla completa o en caja). */
@@ -78,7 +140,7 @@ const Medios = (() => {
     await cargar();
     const tipoSel = h('select', { class: 'inp', 'aria-label': 'Tipo' }, h('option', { value: 'foto', text: '🖼️ Fotos' }), h('option', { value: 'video', text: '🎬 Vídeos' }));
     if (opts.tipo) tipoSel.value = opts.tipo;
-    const fuenteSel = h('select', { class: 'inp', 'aria-label': 'Banco' }, h('option', { value: 'ambos', text: 'Pexels y Pixabay' }), h('option', { value: 'pexels', text: 'Solo Pexels' }), h('option', { value: 'pixabay', text: 'Solo Pixabay' }));
+    const fuenteSel = h('select', { class: 'inp', 'aria-label': 'Banco' }, h('option', { value: 'todos', text: 'Todos los bancos' }), h('option', { value: 'pexels', text: 'Pexels (clave)' }), h('option', { value: 'pixabay', text: 'Pixabay (clave)' }), h('option', { value: 'nasa', text: 'NASA' }), h('option', { value: 'wikimedia', text: 'Wikimedia' }), h('option', { value: 'openverse', text: 'Openverse (solo fotos)' }));
     const q = h('input', { class: 'inp', type: 'search', placeholder: 'Qué quieres buscar: nubes, oficina, playa…', 'aria-label': 'Búsqueda', value: opts.q || '' });
     const out = h('div', { class: 'med-grid', role: 'list' });
     const msg = h('p', { class: 'small', role: 'status', 'aria-live': 'polite' });
@@ -86,21 +148,21 @@ const Medios = (() => {
     const kx = h('input', { class: 'inp', type: 'password', placeholder: 'Clave de Pixabay', value: keys.pixabay || '', 'aria-label': 'Clave de Pixabay', autocomplete: 'off' });
     const saveKeys = () => { keys.pexels = kp.value.trim(); keys.pixabay = kx.value.trim(); guardar(); };
     kp.addEventListener('change', saveKeys); kx.addEventListener('change', saveKeys);
-    const claves = h('details', { class: 'med-keys', open: !hayClave() },
-      h('summary', { text: '🔑 Claves gratuitas (solo se guardan en tu navegador)' }),
-      h('p', { class: 'small' }, 'Cada banco da una clave gratis: ', h('a', { href: 'https://www.pexels.com/api/', target: '_blank', rel: 'noopener', text: 'Pexels' }), ' · ', h('a', { href: 'https://pixabay.com/api/docs/', target: '_blank', rel: 'noopener', text: 'Pixabay' }), '. Con una de las dos basta.'), kp, kx);
+    const claves = h('details', { class: 'med-keys' },
+      h('summary', { text: '🔑 Claves opcionales de Pexels y Pixabay (solo se guardan en tu navegador)' }),
+      h('p', { class: 'small' }, 'NASA, Wikimedia y Openverse funcionan sin clave. Pexels y Pixabay dan una clave gratis: ', h('a', { href: 'https://www.pexels.com/api/', target: '_blank', rel: 'noopener', text: 'Pexels' }), ' · ', h('a', { href: 'https://pixabay.com/api/docs/', target: '_blank', rel: 'noopener', text: 'Pixabay' }), '.'), kp, kx);
     const go = async () => {
       saveKeys();
       if (!q.value.trim()) return;
       out.innerHTML = '';
-      if (!hayClave()) { claves.open = true; msg.textContent = 'Pega primero una clave gratuita de Pexels o de Pixabay.'; return; }
       msg.textContent = 'Buscando…';
       try {
         const res = await buscar(q.value.trim(), tipoSel.value, fuenteSel.value, 12);
-        msg.textContent = res.length ? res.length + ' resultados. Pulsa uno para usarlo (el crédito se añade solo).' : 'No he encontrado nada. Prueba con otra palabra, mejor en inglés.';
+        msg.textContent = res.length ? res.length + ' resultados. Pulsa uno para usarlo (el crédito se añade solo).' : 'No he encontrado nada. Prueba con otra palabra, mejor en inglés (o con otro banco).';
         res.forEach((it) => out.append(h('button', { class: 'med-it', role: 'listitem', title: 'Usar este ' + (it.tipo === 'video' ? 'vídeo' : 'foto'), onclick: () => { App.closeModal(); onPick(it); } },
           h('img', { src: it.thumb, alt: '', loading: 'lazy' }), h('span', { class: 'med-cr', text: (it.tipo === 'video' ? '🎬 ' : '') + credito(it) }))));
       } catch (e) {
+        if (e.message === 'sin-clave') { claves.open = true; msg.textContent = 'Ese banco necesita una clave gratuita: pégala abajo, o elige NASA, Wikimedia u Openverse, que no la piden.'; return; }
         msg.textContent = /clave/.test(e.message) ? 'Esa clave no ha funcionado. Revísala.' : 'No he podido conectar con el banco (' + e.message + '). Dentro de una página de Claude las búsquedas pueden estar bloqueadas; en tu propia web funcionan.';
       }
     };

@@ -313,11 +313,12 @@ const App = (() => {
     const info = h('p', { class: 'small guion-info', role: 'status', 'aria-live': 'polite' });
     const conMed = h('input', { type: 'checkbox' });
     const tipoMed = h('select', { class: 'inp', 'aria-label': 'Fotos o vídeos' }, h('option', { value: 'video', text: '🎬 Vídeos' }), h('option', { value: 'foto', text: '🖼️ Fotos' }));
-    const tema = h('input', { class: 'inp', type: 'text', placeholder: 'Tema para buscar (opcional): nubes, oficina…', 'aria-label': 'Tema para las búsquedas' });
+    const tema = h('input', { class: 'inp', type: 'text', placeholder: 'Tema para buscar (opcional; en inglés va mejor): clouds, office…', 'aria-label': 'Tema para las búsquedas' });
     const kpx = h('input', { class: 'inp', type: 'password', placeholder: 'Clave de Pexels', 'aria-label': 'Clave de Pexels', autocomplete: 'off' });
     const kxb = h('input', { class: 'inp', type: 'password', placeholder: 'Clave de Pixabay', 'aria-label': 'Clave de Pixabay', autocomplete: 'off' });
-    const medBox = h('div', { class: 'guion-med', hidden: true }, tipoMed, tema,
-      h('p', { class: 'small' }, 'Claves gratis: ', h('a', { href: 'https://www.pexels.com/api/', target: '_blank', rel: 'noopener', text: 'Pexels' }), ' · ', h('a', { href: 'https://pixabay.com/api/docs/', target: '_blank', rel: 'noopener', text: 'Pixabay' }), '. Se guardan solo en tu navegador.'), kpx, kxb);
+    const bancoMed = h('select', { class: 'inp', 'aria-label': 'Banco de medios' }, h('option', { value: 'todos', text: 'Todos los bancos' }), h('option', { value: 'nasa', text: 'NASA (sin clave)' }), h('option', { value: 'wikimedia', text: 'Wikimedia (sin clave)' }), h('option', { value: 'openverse', text: 'Openverse (sin clave, solo fotos)' }), h('option', { value: 'pexels', text: 'Pexels (con clave)' }), h('option', { value: 'pixabay', text: 'Pixabay (con clave)' }));
+    const medBox = h('div', { class: 'guion-med', hidden: true }, tipoMed, bancoMed, tema,
+      h('p', { class: 'small' }, 'NASA, Wikimedia y Openverse no piden clave. Para Pexels y Pixabay (opcional), claves gratis: ', h('a', { href: 'https://www.pexels.com/api/', target: '_blank', rel: 'noopener', text: 'Pexels' }), ' · ', h('a', { href: 'https://pixabay.com/api/docs/', target: '_blank', rel: 'noopener', text: 'Pixabay' }), '. Se guardan solo en tu navegador.'), kpx, kxb);
     conMed.addEventListener('change', () => { medBox.hidden = !conMed.checked; });
     Medios.cargar().then((k) => { kpx.value = k.pexels || ''; kxb.value = k.pixabay || ''; });
     const upd = () => {
@@ -335,19 +336,28 @@ const App = (() => {
         const kk = await Medios.cargar();
         kk.pexels = kpx.value.trim(); kk.pixabay = kxb.value.trim();
         await DB.setSet('medios', { pexels: kk.pexels, pixabay: kk.pixabay });
-        if (!kk.pexels && !kk.pixabay) return toast('Pega una clave gratuita de Pexels o de Pixabay para buscar medios.');
+        if ((bancoMed.value === 'pexels' && !kk.pexels) || (bancoMed.value === 'pixabay' && !kk.pixabay)) return toast('Para ese banco pega su clave gratuita, o elige NASA, Wikimedia u Openverse, que no la piden.', 5200);
         const esc = Guion.escenasDe(texto, modo.value);
         go.disabled = true; medios = [];
         let fallos = 0, blq = false;
         for (let i = 0; i < esc.length; i++) {
           info.textContent = 'Buscando ' + (tipoMed.value === 'video' ? 'vídeos' : 'fotos') + ' para la escena ' + (i + 1) + ' de ' + esc.length + '…';
-          try { const r = await Medios.buscar(Guion.consulta(esc[i], tema.value.trim()), tipoMed.value, 'ambos', 6); medios.push(r[0] || null); if (!r[0]) fallos++; } catch (e) { medios.push(null); fallos++; blq = true; }
+          const q = Guion.consulta(esc[i], tema.value.trim());
+          // si la búsqueda completa no da nada, se prueba palabra a palabra y, al final, solo el tema
+          const intentos = Array.from(new Set([q].concat(q.split(/\s+/), tema.value.trim() ? [tema.value.trim()] : []))).filter(Boolean);
+          let hallado = null, conectado = false;
+          for (const iq of intentos) {
+            try { const r = await Medios.buscar(iq, tipoMed.value, bancoMed.value, 6); conectado = true; if (r[0]) { hallado = r[0]; break; } } catch (e) { /* siguiente intento */ }
+          }
+          medios.push(hallado); if (!hallado) fallos++; if (!conectado) blq = true;
         }
         go.disabled = false;
         if (blq && medios.every((m) => !m)) toast('No he podido conectar con los bancos desde aquí. Crearé la presentación sin medios; añádelos desde el editor.', 5200);
         else if (fallos) toast(fallos + ' escena(s) sin medio: puedes añadirlos a mano en el editor.', 4200);
       }
-      const c = Guion.build(texto, { titulo: tit.value.trim(), modo: modo.value, repaso: rep.checked, medios: medios, elemento: Medios.elemento, credito: Medios.credito });
+      const ctx = { texto: texto, titulo: tit.value.trim(), modo: modo.value, repaso: rep.checked, tema: tema.value.trim(), tipo: tipoMed.value, banco: bancoMed.value };
+      if (medios) { go.disabled = false; return revisar(ctx, medios); }
+      const c = Guion.build(texto, { titulo: ctx.titulo, modo: ctx.modo, repaso: ctx.repaso, medios: null, elemento: Medios.elemento, credito: Medios.credito });
       if (!c) return toast('Escribe o pega primero tu guion.');
       delete c._resumen;
       upd();
@@ -355,7 +365,7 @@ const App = (() => {
     } }, 'Convertir en Chispa →');
     upd();
     app.append(shell('guion', h('div', { class: 'page' },
-      h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow', text: 'De TramaViva a Chispa' }), h('h1', { text: 'Del guion a Chispa' }))),
+      h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow', text: 'Guion → lección' }), h('h1', { text: 'Del guion a Chispa' }))),
       h('p', { class: 'lead', text: 'Escribe o pega un guion como el de un vídeo: las líneas con ## son capítulos y cada párrafo, una escena. Para las preguntas, escribe una línea por pregunta: ? Pregunta | opción | *la correcta | opción. Chispa lo convierte en una lección interactiva: explicación con vídeos o fotos y, al final, las preguntas.' }),
       h('div', { class: 'guion-grid' },
         h('div', { class: 'guion-col' }, tit, ta, info),
@@ -363,10 +373,97 @@ const App = (() => {
           h('h2', { text: 'Opciones' }),
           h('label', { class: 'fld' }, h('span', { class: 'fld-l', text: 'Cómo partirlo' }), modo),
           h('label', { class: 'chk' }, rep, 'Añadir un repaso con huecos al final'),
-          h('label', { class: 'chk' }, conMed, 'Poner un vídeo o foto de Pexels / Pixabay en cada diapositiva'), medBox,
-          h('div', { class: 'note', text: 'Tu guion no sale de tu navegador; solo se envían a Pexels/Pixabay las palabras de búsqueda.' }),
+          h('label', { class: 'chk' }, conMed, 'Poner un vídeo o foto (Pexels, Pixabay, NASA, Wikimedia, Openverse) en cada diapositiva'), medBox,
+          h('div', { class: 'note', text: 'Tu guion no sale de tu navegador; solo se envían a los bancos de medios las palabras de búsqueda.' }),
           h('button', { class: 'btn', onclick: () => { ta.value = Guion.EJEMPLO; upd(); } }, '✨ Probar con un ejemplo'),
           go)))));
+  }
+
+
+  /* ---------- revisión escena a escena antes de crear la lección ---------- */
+  function revisar(ctx, medios) {
+    const esc = Guion.escenasDe(ctx.texto, ctx.modo);
+    const BANCOS = [['pexels', 'Pexels'], ['pixabay', 'Pixabay'], ['nasa', 'NASA'], ['wikimedia', 'Wikimedia'], ['openverse', 'Openverse']];
+    let tipo = ctx.tipo;
+    const tipoSel = h('select', { class: 'inp', 'aria-label': 'Buscar fotos o vídeos' }, h('option', { value: 'video', text: '🎬 Vídeos' }), h('option', { value: 'foto', text: '🖼️ Fotos' }));
+    tipoSel.value = tipo;
+    tipoSel.addEventListener('change', () => { tipo = tipoSel.value; });
+    const cards = esc.map((texto, i) => {
+      let lista = [], pos = -1;
+      const prev = h('div', { class: 'rv-prev' });
+      const estado = h('p', { class: 'small rv-msg', role: 'status', 'aria-live': 'polite' });
+      const cred = h('input', { class: 'inp', type: 'text', placeholder: 'Crédito del autor (se escribe en la diapositiva)', 'aria-label': 'Crédito de la escena ' + (i + 1) });
+      const tira = h('div', { class: 'med-grid rv-tira', role: 'list', hidden: true });
+      const q = h('input', { class: 'inp', type: 'search', value: Guion.consulta(texto, ctx.tema), 'aria-label': 'Búsqueda de la escena ' + (i + 1) });
+      const pinta = () => {
+        const m = medios[i];
+        prev.innerHTML = '';
+        if (m) {
+          prev.append(h('img', { src: m.thumb || m.src, alt: '' }));
+          if (m.tipo === 'video') prev.append(h('span', { class: 'rv-play', text: '▶' }));
+        } else prev.append(h('span', { class: 'rv-vacio', text: 'Sin imagen. Busca en un banco o sube la tuya.' }));
+        cred.value = m ? (m.cred != null ? m.cred : Medios.credito(m)) : '';
+        cred.disabled = !m;
+        quitar.disabled = !m;
+      };
+      cred.addEventListener('input', () => { if (medios[i]) medios[i].cred = cred.value; });
+      const poner = (it) => { medios[i] = Object.assign({}, it); pinta(); };
+      const buscar = async (banco) => {
+        const consulta = q.value.trim();
+        if (!consulta) return;
+        estado.textContent = 'Buscando…'; tira.hidden = true;
+        try {
+          const r = await Medios.buscar(consulta, tipo, banco, 8);
+          lista = r; pos = -1;
+          if (!r.length) { estado.textContent = 'Sin resultados. Prueba otra palabra (mejor en inglés) u otro banco.'; return; }
+          estado.textContent = r.length + ' resultados: pulsa uno.';
+          tira.innerHTML = ''; tira.hidden = false;
+          r.forEach((it, k) => tira.append(h('button', { class: 'med-it', role: 'listitem', title: 'Usar este', onclick: () => { pos = k; poner(it); tira.hidden = true; estado.textContent = ''; } },
+            h('img', { src: it.thumb, alt: '', loading: 'lazy' }), h('span', { class: 'med-cr', text: (it.tipo === 'video' ? '🎬 ' : '') + Medios.credito(it) }))));
+        } catch (e) {
+          estado.textContent = e.message === 'sin-clave' ? 'Ese banco necesita una clave gratuita (se pega en la pantalla anterior). NASA, Wikimedia y Openverse no la piden.' : 'No he podido conectar con el banco (' + e.message + ').';
+        }
+      };
+      const otra = h('button', { class: 'btn sm', onclick: async () => {
+        if (!lista.length) await buscar(ctx.banco);
+        if (!lista.length) return;
+        pos = (pos + 1) % lista.length; poner(lista[pos]); tira.hidden = true;
+        estado.textContent = 'Opción ' + (pos + 1) + ' de ' + lista.length + '.';
+      } }, 'Otra opción');
+      const quitar = h('button', { class: 'btn sm', onclick: () => { medios[i] = null; pinta(); } }, 'Quitar imagen');
+      const fi = h('input', { type: 'file', accept: 'image/*', hidden: true });
+      fi.addEventListener('change', async () => {
+        const f = fi.files[0]; if (!f) return;
+        try { const src = await readImage(f); poner({ tipo: 'foto', thumb: src, src: src, autor: '', fuente: 'Propia', alt: 'Imagen propia', cred: '' }); estado.textContent = 'Imagen tuya añadida.'; } catch (e) { estado.textContent = 'No he podido leer esa imagen.'; }
+        fi.value = '';
+      });
+      q.addEventListener('keydown', (e) => { if (e.key === 'Enter') buscar(ctx.banco); });
+      pinta();
+      return h('article', { class: 'rv-card' },
+        h('div', { class: 'rv-num', text: String(i + 1) }), prev,
+        h('p', { class: 'rv-txt', text: texto }),
+        h('div', { class: 'rv-row' }, h('span', { class: 'fld-l', text: 'Buscar' }), q,
+          BANCOS.map((b) => h('button', { class: 'rv-chip', onclick: () => buscar(b[0]) }, b[1])),
+          h('button', { class: 'rv-chip', onclick: () => buscar('todos') }, 'Todos')),
+        estado, tira,
+        h('label', { class: 'fld' }, h('span', { class: 'fld-l', text: 'Crédito' }), cred),
+        h('div', { class: 'rv-row' }, otra, h('button', { class: 'btn sm', onclick: () => fi.click() }, 'Subir foto'), fi, quitar));
+    });
+    const sin = () => medios.filter((m, i) => i < esc.length && !m).length;
+    const crear = h('button', { class: 'btn primary lg', onclick: () => {
+      const c = Guion.build(ctx.texto, { titulo: ctx.titulo, modo: ctx.modo, repaso: ctx.repaso, medios: medios, elemento: Medios.elemento, credito: (m) => (m.cred != null ? m.cred : Medios.credito(m)) });
+      if (!c) return toast('Escribe o pega primero tu guion.');
+      delete c._resumen;
+      createAndOpen(Promise.resolve(c));
+    } }, 'Crear la lección →');
+    const volver = h('button', { class: 'btn', onclick: async () => { await route(); const t = document.querySelector('.guion-ta'); if (t) { t.value = ctx.texto; t.dispatchEvent(new Event('input')); } const ti = document.querySelector('.guion-col input[type=text]'); if (ti) ti.value = ctx.titulo; } }, '← Volver al guion');
+    app.innerHTML = '';
+    app.append(shell('guion', h('div', { class: 'page' },
+      h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow', text: 'Paso 2 de 2' }), h('h1', { text: 'Revisa las imágenes de cada escena' }))),
+      h('p', { class: 'lead', text: 'Chispa ha elegido una imagen para cada escena. Cámbiala si no te convence: busca en otro banco, pulsa «Otra opción» o sube la tuya. Las escenas sin imagen saldrán con fondo de color.' }),
+      h('div', { class: 'rv-bar' }, h('span', { class: 'fld-l', text: 'Buscar' }), tipoSel),
+      h('div', { class: 'rv-list' }, cards),
+      h('div', { class: 'rv-foot' }, volver, crear))));
   }
 
   async function panelHome() {
