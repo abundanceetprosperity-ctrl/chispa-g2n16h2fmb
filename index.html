@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chispa · Enciende tu contenido</title>
+  <meta name="description" content="Crea presentaciones, juegos, cuestionarios e infografías interactivas para clase, empresa y eventos. Gratis y sin internet.">
+  <meta name="theme-color" content="#06110F">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230F5257'/%3E%3Cpath d='M16 5.5 18.5 13.5 26.5 16 18.5 18.5 16 26.5 13.5 18.5 5.5 16 13.5 13.5Z' fill='%23FF6B4A'/%3E%3Ccircle cx='24.5' cy='7.5' r='2.3' fill='%23FFC94A'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/player.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <button class="skip" type="button" onclick="var m=document.getElementById('main');if(m){m.setAttribute('tabindex','-1');m.focus();}">Saltar al contenido</button>
+  <div id="app"></div>
+  <noscript><p style="padding:40px;font-family:system-ui">Chispa necesita JavaScript activado.</p></noscript>
+  <script src="js/player.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/templates.js"></script>
+  <script src="js/guion.js"></script>
+  <script src="js/medios.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
