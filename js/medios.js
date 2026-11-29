@@ -47,7 +47,8 @@ const Medios = (() => {
   }
 
   const https = (u) => (u || '').replace(/^http:\/\//, 'https://');
-  const sinHtml = (t) => { const d = document.createElement('div'); d.innerHTML = t || ''; return (d.textContent || '').trim(); };
+  // DOMParser crea un documento inerte: ni siquiera carga imágenes ni ejecuta nada del texto que viene de fuera
+  const sinHtml = (t) => (new DOMParser().parseFromString(String(t || ''), 'text/html').body.textContent || '').trim();
 
   /* NASA: imágenes y vídeos de dominio público en su mayoría. Sin clave. */
   async function nasa(q, tipo, n) {
@@ -134,6 +135,21 @@ const Medios = (() => {
   }
   const credito = (it) => it.fuente + ' · ' + it.autor;
 
+  /* Pixabay no permite enlazar sus fotos para siempre: hay que descargarlas.
+     Al elegir una foto de Pixabay se baja, se reduce y se guarda dentro de la creación.
+     Los vídeos de Pixabay sí se pueden incrustar. El resto de bancos permite usar su enlace. */
+  async function preparar(it) {
+    if (!it || it.fuente !== 'Pixabay' || it.tipo !== 'foto' || /^data:/.test(it.src)) return it;
+    const r = await fetch(it.src);
+    if (!r.ok) throw new Error('descarga');
+    const bmp = await createImageBitmap(await r.blob());
+    const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return Object.assign({}, it, { src: c.toDataURL('image/jpeg', 0.82) });
+  }
+
   /* Ventana de búsqueda. onPick(item) se llama al elegir un resultado. */
   async function abrir(onPick, opts) {
     opts = opts || {};
@@ -159,7 +175,10 @@ const Medios = (() => {
       try {
         const res = await buscar(q.value.trim(), tipoSel.value, fuenteSel.value, 12);
         msg.textContent = res.length ? res.length + ' resultados. Pulsa uno para usarlo (el crédito se añade solo).' : 'No he encontrado nada. Prueba con otra palabra, mejor en inglés (o con otro banco).';
-        res.forEach((it) => out.append(h('button', { class: 'med-it', role: 'listitem', title: 'Usar este ' + (it.tipo === 'video' ? 'vídeo' : 'foto'), onclick: () => { App.closeModal(); onPick(it); } },
+        res.forEach((it) => out.append(h('button', { class: 'med-it', role: 'listitem', title: 'Usar este ' + (it.tipo === 'video' ? 'vídeo' : 'foto'), onclick: async () => {
+          App.closeModal();
+          try { onPick(await preparar(it)); } catch (e) { App.toast('No he podido descargar esa foto de Pixabay. Prueba con otra o con otro banco.', 5200); }
+        } },
           h('img', { src: it.thumb, alt: '', loading: 'lazy' }), h('span', { class: 'med-cr', text: (it.tipo === 'video' ? '🎬 ' : '') + credito(it) }))));
       } catch (e) {
         if (e.message === 'sin-clave') { claves.open = true; msg.textContent = 'Ese banco necesita una clave gratuita: pégala abajo, o elige NASA, Wikimedia u Openverse, que no la piden.'; return; }
@@ -172,5 +191,5 @@ const Medios = (() => {
     setTimeout(() => q.focus(), 50);
   }
 
-  return { abrir: abrir, buscar: buscar, elemento: elemento, credito: credito, cargar: cargar, hayClave: hayClave };
+  return { abrir: abrir, buscar: buscar, elemento: elemento, credito: credito, preparar: preparar, cargar: cargar, hayClave: hayClave };
 })();

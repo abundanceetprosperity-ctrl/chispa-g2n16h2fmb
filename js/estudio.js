@@ -478,7 +478,10 @@ const Estudio = (() => {
         const solucion = (it) => (it.tipo === 'vf' ? (it.ok ? 'Verdadero' : 'Falso') : it.tipo === 'escribe' ? it.sol : it.opciones.filter((o) => o.ok).map((o) => o.t).join(' · '));
         const tuya = (it, r) => (r == null ? 'Sin responder' : it.tipo === 'vf' ? (r[0] === 0 ? 'Verdadero' : 'Falso') : it.tipo === 'escribe' ? r : r.map((j) => it.opciones[j].t).join(' · '));
 
+        let entregado = false;
         function terminar(porTiempo) {
+          if (entregado) return; // doble clic en «Entregar» o reloj a cero a la vez: solo cuenta una vez
+          entregado = true;
           clearInterval(reloj);
           const bienes = items.map((it, j) => correcta(it, resp[j]));
           const aciertos = bienes.filter(Boolean).length;

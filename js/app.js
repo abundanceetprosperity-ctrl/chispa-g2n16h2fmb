@@ -248,14 +248,15 @@ const App = (() => {
         h('div', { class: 'shead rv' }, h('div', {}, h('p', { class: 'eyebrow', text: 'Para quién' }), h('h2', { text: 'Un sitio para cada idea' })), h('p', { class: 'lead', text: 'Elige dónde lo vas a usar y te enseñamos las plantillas que mejor encajan.' })),
         h('div', { class: 'usos' }, Object.keys(USOS).map((k) => h('a', { href: '#/plantillas?uso=' + k, class: 'uso spot rv uso-' + k }, h('span', { class: 'uso-e', text: USOS[k].e }), h('strong', { text: USOS[k].n }), h('span', { text: USOS[k].d }), h('span', { class: 'go', text: 'Ver plantillas' })))))),
       h('section', { class: 'sec', style: { paddingTop: 0 } }, h('div', { class: 'l-wrap' }, h('div', { class: 'big' },
-        h('div', { class: 'center rv' }, h('p', { class: 'eyebrow', text: 'Sin letra pequeña' }), h('h2', { text: 'Todo incluido' }), h('p', { class: 'lead', text: 'Lo que otros cobran aparte o ni siquiera tienen, aquí viene de serie.' })),
+        h('div', { class: 'center rv' }, h('p', { class: 'eyebrow', text: 'Sin letra pequeña' }), h('h2', { text: 'Todo incluido' }), h('p', { class: 'lead', text: 'Todas las funciones, sin planes de pago y sin letra pequeña.' })),
         h('div', { class: 'feat-grid' },
           feat('📴', 'Funciona sin internet', 'Descarga cualquier creación como un único archivo y ábrela donde quieras, sin conexión.'),
           feat('♿', 'Revisión de accesibilidad', 'Te avisa de imágenes sin descripción, poco contraste o letra pequeña antes de compartir.'),
           feat('🧭', 'Empieza en 3 pasos', 'Elige para qué es, elige una plantilla y cambia los textos. Nada más.'),
           feat('🖨️', 'PDF bien maquetado', 'Una página por diapositiva, sin textos montados ni cortes raros.'),
           feat('✦', 'Tu marca, gratis', 'Tus colores, tu tipografía y tu logo aplicados con un clic.'),
-          feat('🎬', 'Del guion a la pantalla', 'Pega un guion al estilo de un vídeo y se convierte en capítulos, escenas y un repaso con huecos.'),
+          feat('🎬', 'Del guion a la pantalla', 'Sube tus apuntes (Word o texto) o pega un guion: se convierte en capítulos, escenas, fotos o vídeos libres de derechos y un repaso con huecos.'),
+          feat('📚', 'Modo estudio', 'Escucha la lección como un pódcast con voz, practica con tarjetas y verdadero o falso, y haz un simulacro de examen con nota.'),
           feat('🎯', '7 tipos de pregunta', 'Opción única y múltiple, verdadero o falso, ordenar, huecos, respuesta corta y encuestas.'))))),
       h('section', { class: 'sec', style: { paddingTop: 0 } }, h('div', { class: 'l-wrap' },
         h('div', { class: 'shead rv' }, h('div', {}, h('p', { class: 'eyebrow', text: 'Cómo funciona' }), h('h2', { text: 'De la idea a la chispa' }))),
@@ -321,6 +322,30 @@ const App = (() => {
       h('p', { class: 'small' }, 'NASA, Wikimedia y Openverse no piden clave. Para Pexels y Pixabay (opcional), claves gratis: ', h('a', { href: 'https://www.pexels.com/api/', target: '_blank', rel: 'noopener', text: 'Pexels' }), ' · ', h('a', { href: 'https://pixabay.com/api/docs/', target: '_blank', rel: 'noopener', text: 'Pixabay' }), '. Se guardan solo en tu navegador.'), kpx, kxb);
     conMed.addEventListener('change', () => { medBox.hidden = !conMed.checked; });
     Medios.cargar().then((k) => { kpx.value = k.pexels || ''; kxb.value = k.pixabay || ''; });
+    /* subir apuntes: .txt, .md o .docx se convierten en guion en este mismo navegador */
+    const archivo = h('input', { type: 'file', accept: Apuntes.ACEPTA, hidden: true, 'aria-label': 'Subir apuntes' });
+    const cargar = async (f) => {
+      if (!f) return;
+      info.textContent = 'Leyendo «' + f.name + '»…';
+      try {
+        const r = await Apuntes.leer(f);
+        const poner = () => {
+          ta.value = r.texto; tit.value = '';
+          upd();
+          const g = Guion.parse(r.texto, modo.value);
+          toast('Apuntes cargados ✓ ' + (r.truncado ? 'Se ha usado solo el principio (el archivo es muy largo). ' : '') + (g.preguntas.length ? '' : 'Como no traen preguntas, el repaso con huecos y el modo estudio las crearán solos.'), 5200);
+        };
+        if (ta.value.trim()) { upd(); confirmar('Vas a sustituir el texto que ya tienes por el de «' + f.name + '».', poner, 'Sí, sustituir'); } else poner();
+      } catch (e) { upd(); toast(e.corto || 'No he podido leer ese archivo.', 5200); }
+      archivo.value = '';
+    };
+    archivo.addEventListener('change', () => cargar(archivo.files[0]));
+    ['dragover', 'dragenter'].forEach((ev) => ta.addEventListener(ev, (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); ta.classList.add('drop'); } }));
+    ['dragleave', 'drop'].forEach((ev) => ta.addEventListener(ev, () => ta.classList.remove('drop')));
+    ta.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) { e.preventDefault(); cargar(e.dataTransfer.files[0]); } });
+    const subir = h('div', { class: 'guion-subir' },
+      h('button', { class: 'btn', type: 'button', onclick: () => archivo.click() }, '📄 Subir apuntes'),
+      h('span', { class: 'small', text: 'Word (.docx), texto (.txt) o Markdown (.md). También puedes arrastrar el archivo aquí. No sale de tu navegador. Sube solo apuntes tuyos o que tengas permiso para usar.' }), archivo);
     const upd = () => {
       const g = Guion.parse(ta.value, modo.value);
       const esc = g.caps.reduce((a, c) => a + c.escenas.length, 0);
@@ -366,9 +391,9 @@ const App = (() => {
     upd();
     app.append(shell('guion', h('div', { class: 'page' },
       h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow', text: 'Guion → lección' }), h('h1', { text: 'Del guion a Chispa' }))),
-      h('p', { class: 'lead', text: 'Escribe o pega un guion como el de un vídeo: las líneas con ## son capítulos y cada párrafo, una escena. Para las preguntas, escribe una línea por pregunta: ? Pregunta | opción | *la correcta | opción. Chispa lo convierte en una lección interactiva: explicación con vídeos o fotos y, al final, las preguntas.' }),
+      h('p', { class: 'lead', text: 'Sube tus apuntes o escribe un guion como el de un vídeo: las líneas con ## son capítulos y cada párrafo, una escena. Para las preguntas, escribe una línea por pregunta: ? Pregunta | opción | *la correcta | opción. Chispa lo convierte en una lección interactiva: explicación con vídeos o fotos y, al final, las preguntas.' }),
       h('div', { class: 'guion-grid' },
-        h('div', { class: 'guion-col' }, tit, ta, info),
+        h('div', { class: 'guion-col' }, subir, tit, ta, info),
         h('div', { class: 'guion-col side-opts' },
           h('h2', { text: 'Opciones' }),
           h('label', { class: 'fld' }, h('span', { class: 'fld-l', text: 'Cómo partirlo' }), modo),
@@ -450,7 +475,13 @@ const App = (() => {
         h('div', { class: 'rv-row' }, otra, h('button', { class: 'btn sm', onclick: () => fi.click() }, 'Subir foto'), fi, quitar));
     });
     const sin = () => medios.filter((m, i) => i < esc.length && !m).length;
-    const crear = h('button', { class: 'btn primary lg', onclick: () => {
+    const crear = h('button', { class: 'btn primary lg', onclick: async () => {
+      crear.disabled = true;
+      // las fotos de Pixabay se descargan (no se pueden enlazar para siempre)
+      let fallos = 0;
+      for (let i = 0; i < medios.length; i++) { try { medios[i] = await Medios.preparar(medios[i]); } catch (e) { medios[i] = null; fallos++; } }
+      crear.disabled = false;
+      if (fallos) toast(fallos + ' foto(s) de Pixabay no se han podido descargar y se han quitado. Puedes elegir otra desde el editor.', 5200);
       const c = Guion.build(ctx.texto, { titulo: ctx.titulo, modo: ctx.modo, repaso: ctx.repaso, medios: medios, elemento: Medios.elemento, credito: (m) => (m.cred != null ? m.cred : Medios.credito(m)) });
       if (!c) return toast('Escribe o pega primero tu guion.');
       delete c._resumen;
