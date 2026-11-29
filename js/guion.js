@@ -106,7 +106,7 @@ const Guion = (() => {
         cap++;
         paginas.push(pag({ gradiente: [C.coralD, '#E8512F'] }, [
           txt('CAPÍTULO ' + cap, 80, 170, 600, 30, { color: C.white, bold: true, fontSize: 20 }),
-          txt(c.nombre, 76, 210, 800, 150, { color: C.white, bold: true, fontSize: c.nombre.length > 30 ? 48 : 64, font: 'redonda', lineHeight: 1.05 }),
+          Object.assign(txt(c.nombre, 76, 210, 800, 150, { color: C.white, bold: true, fontSize: c.nombre.length > 30 ? 48 : 64, font: 'redonda', lineHeight: 1.05 }), { rol: 'capitulo' }),
           back(), next()
         ], 'zoom'));
       }
@@ -122,7 +122,7 @@ const Guion = (() => {
           paginas.push(pag({ color: C.ink }, [
             m,
             shape(0, 0, 960, banda, C.teal, { radius: 0 }),
-            txt(e, 36, 14, 888, banda - 28, { color: C.white, fontSize: f2, bold: true, lineHeight: 1.25 }),
+            Object.assign(txt(e, 36, 14, 888, banda - 28, { color: C.white, fontSize: f2, bold: true, lineHeight: 1.25 }), { rol: 'escena' }),
             txt('Escena ' + k + ' de ' + total + (c.nombre ? ' · ' + c.nombre : ''), 36, banda + 8, 420, 26, { color: C.white, fontSize: 14, bold: true, bg: C.ink })
           ].concat(cr ? [Object.assign(shape(20, 500, 560, 26, C.ink, { radius: 8, color: C.white, fontSize: 14 }), { text: cr })] : [], [back(), next()]), 'fundido'));
           return;
@@ -132,7 +132,7 @@ const Guion = (() => {
         paginas.push(pag({ color: claro ? C.sand : C.white }, [
           shape(0, 0, 14, 540, claro ? C.coralD : C.teal, { radius: 0 }),
           txt('Escena ' + k + ' de ' + total + (c.nombre ? ' · ' + c.nombre : ''), 70, 44, 780, 28, { color: C.teal, bold: true, fontSize: 17 }),
-          txt(e, 70, 100, 820, 330, { color: C.ink, fontSize: f, lineHeight: 1.35 }),
+          Object.assign(txt(e, 70, 100, 820, 330, { color: C.ink, fontSize: f, lineHeight: 1.35 }), { rol: 'escena' }),
           back(), next()
         ], k % 3 === 0 ? 'fundido' : 'deslizar'));
       });

@@ -80,6 +80,7 @@ const Editor = (() => {
       els.title, els.undo, els.redo, els.status, h('div', { class: 'grow' }),
       els.a11y,
       h('button', { class: 'btn ghost sm', onclick: () => { location.hash = '#/ver/' + C.id + '?p=' + pageIdx; } }, '👁 Vista previa'),
+      h('button', { class: 'btn ghost sm', title: 'Aprender, practicar y examen', onclick: () => { location.hash = '#/estudiar/' + C.id; } }, '📚 Estudiar'),
       h('button', { class: 'btn ghost sm', onclick: () => { location.hash = '#/presentar/' + C.id; } }, '▶ Presentar'),
       h('button', { class: 'btn primary sm', onclick: () => App.share(C) }, '↗ Compartir'));
 

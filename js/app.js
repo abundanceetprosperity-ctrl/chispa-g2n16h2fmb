@@ -500,6 +500,7 @@ const App = (() => {
   function creationCard(c) {
     const menu = h('div', { class: 'card-acts' },
       h('a', { class: 'icon-btn', href: '#/ver/' + c.id, title: 'Ver', 'aria-label': 'Ver ' + c.titulo, text: '👁' }),
+      h('a', { class: 'icon-btn', href: '#/estudiar/' + c.id, title: 'Modo estudio', 'aria-label': 'Modo estudio de ' + c.titulo, text: '📚' }),
       h('button', { class: 'icon-btn', title: 'Compartir', 'aria-label': 'Compartir ' + c.titulo, text: '↗', onclick: () => share(c) }),
       h('button', { class: 'icon-btn', title: 'Duplicar', 'aria-label': 'Duplicar ' + c.titulo, text: '⧉', onclick: async () => { const d = clone(c); d.id = uid(); d.titulo += ' (copia)'; d.creada = d.actualizada = Date.now(); await DB.put(d); toast('Duplicada ✓'); route(); } }),
       h('button', { class: 'icon-btn', title: 'Mover a carpeta', 'aria-label': 'Mover ' + c.titulo + ' a carpeta', text: '📁', onclick: () => moveDialog(c) }),
@@ -691,7 +692,7 @@ const App = (() => {
 
   function viewer(c, opts) {
     const stage = h('div', { class: 'viewer-stage' });
-    const top = opts.bare ? null : h('header', { class: 'viewer-top' }, h('a', { href: opts.back || '#/panel', class: 'btn ghost sm dark', text: '← Volver' }), h('strong', { text: c.titulo }), h('div', { class: 'grow' }), opts.edit ? h('a', { href: '#/editor/' + c.id, class: 'btn sm sun', text: '✏️ Editar' }) : null);
+    const top = opts.bare ? null : h('header', { class: 'viewer-top' }, h('a', { href: opts.back || '#/panel', class: 'btn ghost sm dark', text: '← Volver' }), h('strong', { text: c.titulo }), h('div', { class: 'grow' }), opts.edit ? h('a', { href: '#/estudiar/' + c.id + '?desde=ver', class: 'btn sm', text: '📚 Modo estudio' }) : null, opts.edit ? h('a', { href: '#/editor/' + c.id, class: 'btn sm sun', text: '✏️ Editar' }) : null);
     app.append(h('div', { class: 'viewer' + (opts.bare ? ' bare' : '') }, top, stage));
     const pl = Chispa.mount(stage, c, Object.assign({ askAlias: true }, opts.player || {}));
     current.destroy = () => pl.destroy();
@@ -759,6 +760,27 @@ const App = (() => {
           if (!c || !Array.isArray(c.paginas)) { app.append(h('div', { class: 'empty full' }, h('div', { class: 'empty-e', text: '🔗' }), h('h1', { text: 'Este enlace no funciona' }), h('p', { text: 'Puede que se haya copiado incompleto. Pide a quien te lo envió que lo comparta de nuevo.' }), h('a', { class: 'btn primary', href: '#/', text: 'Conocer Chispa' }))); break; }
           document.title = (c.titulo || 'Creación') + ' · Chispa';
           viewer(c, { bare: true, player: { brandLink: baseUrl() + '#/' } });
+          app.append(h('a', { class: 'study-fab', href: '#/e/' + parts.slice(1).join('/'), text: '📚 Modo estudio' }));
+          break;
+        }
+        case 'estudiar': {
+          const c = await DB.get(parts[1]);
+          if (!c) { toast('No encontré esa creación'); location.hash = '#/panel'; return; }
+          document.title = 'Estudiar · ' + c.titulo + ' · Chispa';
+          document.body.className = 'is-study';
+          const est = Estudio.abrir(app, c, { back: params.get('desde') === 'ver' ? '#/ver/' + c.id : '#/panel' });
+          current.destroy = est.destroy;
+          break;
+        }
+        case 'e': {
+          document.body.className = 'is-study';
+          let c;
+          const code = parts.slice(1).join('/');
+          try { c = await unpack(code); } catch (e) { c = null; }
+          if (!c || !Array.isArray(c.paginas)) { app.append(h('div', { class: 'empty full' }, h('div', { class: 'empty-e', text: '🔗' }), h('h1', { text: 'Este enlace no funciona' }), h('p', { text: 'Puede que se haya copiado incompleto. Pide a quien te lo envió que lo comparta de nuevo.' }))); break; }
+          document.title = 'Estudiar · ' + (c.titulo || 'Lección') + ' · Chispa';
+          const est = Estudio.abrir(app, c, { back: '#/v/' + code });
+          current.destroy = est.destroy;
           break;
         }
         case 'imprimir': document.body.className = 'is-print'; await printView(parts[1]); break;
