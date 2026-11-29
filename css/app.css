@@ -672,3 +672,8 @@ body.is-editor{overflow:hidden}
   .fc{aspect-ratio:4/3.4}
   .exa-res{grid-template-columns:1fr;justify-items:center;text-align:center}
 }
+
+/* subir apuntes */
+.guion-subir{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px dashed var(--line-2);border-radius:14px;background:rgba(255,255,255,.03)}
+.guion-subir .small{flex:1 1 220px;margin:0}
+.guion-ta.drop{border-color:var(--sun);box-shadow:0 0 0 4px rgba(255,201,74,.2)}
