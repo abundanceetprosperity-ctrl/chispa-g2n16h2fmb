@@ -677,3 +677,25 @@ body.is-editor{overflow:hidden}
 .guion-subir{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px dashed var(--line-2);border-radius:14px;background:rgba(255,255,255,.03)}
 .guion-subir .small{flex:1 1 220px;margin:0}
 .guion-ta.drop{border-color:var(--sun);box-shadow:0 0 0 4px rgba(255,201,74,.2)}
+
+/* examen oral */
+.oral-mic{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;min-height:52px;padding:12px 22px;border-radius:999px;border:0;background:linear-gradient(180deg,var(--coral-2),var(--coral));color:var(--on-action);font:inherit;font-weight:800;cursor:pointer;box-shadow:var(--glow-c)}
+.oral-mic.on{background:var(--danger);color:#2a0507}
+.oral-dot{width:10px;height:10px;border-radius:50%;background:currentColor;opacity:.35}
+.oral-mic.on .oral-dot{opacity:1}
+@media (prefers-reduced-motion:no-preference){.oral-mic.on .oral-dot{animation:oralPulso 1s ease-in-out infinite}}
+@keyframes oralPulso{50%{transform:scale(1.6);opacity:.4}}
+.oral-ta{min-height:120px;resize:vertical;font-size:17px;line-height:1.5}
+.oral-aviso{min-height:1.2em;margin:0}
+.oral-rep{align-self:flex-start}
+.oral-fb{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+.oral-fb>.btn{align-self:flex-start}
+.oral-res{margin:0;font-size:18px;font-weight:800}.oral-res.ok{color:var(--ok)}.oral-res.ko{color:var(--danger)}
+.oral-claves{display:flex;flex-wrap:wrap;gap:8px}
+.clave{padding:6px 12px;border-radius:999px;font-weight:700;font-size:14px}
+.clave.ok{background:rgba(107,227,166,.16);color:var(--ok);border:1px solid rgba(107,227,166,.45)}
+.clave.no{background:rgba(255,122,127,.12);color:var(--danger);border:1px solid rgba(255,122,127,.45)}
+.oral-modelo summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.oral-modelo p{margin:6px 0 0;color:var(--ink-2);line-height:1.55}
+.est-oral .exa-conf .chk{font-size:15px;color:var(--ink-2)}
+@media (max-width:440px){.est-tab>span{display:none}.est-tab{font-size:14px;padding:10px 4px}}

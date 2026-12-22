@@ -16,6 +16,29 @@ const Estudio = (() => {
   const frases = (t) => (limpio(t).match(/[^.!?¡¿]+[.!?]+|[^.!?]+$/g) || []).map(limpio).filter((f) => f.length > 3);
   const palabras = (t) => (limpio(t).match(/\S+/g) || []).length;
   const minutos = (n) => { const s = Math.max(20, Math.round(n / WPM * 60)); return s < 90 ? s + ' s' : '~' + Math.round(s / 60) + ' min'; };
+  /* examen oral: palabras clave de un texto y si alguien las ha dicho */
+  const RECON = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  const CORTAS = new Set('el la los las un una unos unas de del al y o u e a en con por para que se su sus es son lo le les como mas más muy sin ya no si sí ni pero era fue ser hay esta este esto eso esa ese'.split(' '));
+  const raiz = (w) => { const s = norm(w); return s.length > 6 ? s.slice(0, -2) : s.length >= 5 ? s.slice(0, -1) : s; };
+  const BLANDAS = new Set('medida demasiado empieza empiezan vuelve vuelven otra otro vez veces forma formas todo toda día días cosa cosas parte manera mismo misma través gran grande nuevo nueva primero primera último última'.split(' '));
+  /* Palabras clave de un texto: las que se repiten en toda la lección pesan más; las del título de la pregunta no cuentan. */
+  const claves = (txt, n, min, contexto, excluir) => {
+    const palabras = (t) => (limpio(t).match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]+/g) || []).map((w) => w.toLowerCase())
+      .filter((l) => (l.length >= (min || 4) || /^\d{2,}$/.test(l)) && !VACIAS.has(l) && !CORTAS.has(l) && !BLANDAS.has(l) && !/mente$/.test(l));
+    const fuera = new Set((excluir ? palabras(excluir) : []).map(raiz));
+    const global = new Map();
+    palabras(contexto || txt).forEach((l) => { const r = raiz(l); global.set(r, (global.get(r) || 0) + 1); });
+    const vistos = new Map();
+    palabras(txt).forEach((l) => {
+      const r = raiz(l);
+      if (fuera.has(r)) return;
+      const p = vistos.get(r);
+      vistos.set(r, { w: p ? p.w : l, n: (p ? p.n : 0) + 1, i: p ? p.i : vistos.size });
+    });
+    const peso = (x) => 3 * (global.get(raiz(x.w)) || 1) + x.n + Math.min(x.w.length, 9) / 3;
+    return [...vistos.values()].sort((a, b) => (peso(b) - peso(a)) || a.i - b.i).slice(0, n).map((x) => x.w);
+  };
+  const dicha = (w, toks) => { const n = norm(w), r = raiz(w); return toks.some((t) => t === n || (r.length >= 3 && t.startsWith(r)) || raiz(t) === r); };
   const clave = (f) => (f.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{6,}/g) || []).filter((w) => !VACIAS.has(w.toLowerCase())).sort((a, b) => b.length - a.length)[0] || null;
 
   /* ---------- 1. qué hay dentro de la creación ---------- */
@@ -157,13 +180,13 @@ const Estudio = (() => {
     const parar = () => { while (limpiar.length) { try { limpiar.pop()(); } catch (e) { /* nada */ } } };
 
     const zona = h('div', { class: 'est-zona' });
-    const tabs = [['aprender', '🎧', 'Aprender'], ['practicar', '🧠', 'Practicar'], ['examen', '📝', 'Examen']];
+    const tabs = [['aprender', '🎧', 'Aprender'], ['practicar', '🧠', 'Practicar'], ['examen', '📝', 'Examen'], ['oral', '🎤', 'Oral']];
     const tabBtns = tabs.map(([k, ic, n]) => h('button', { class: 'est-tab', role: 'tab', 'data-k': k, onclick: () => ir(k) }, h('span', { 'aria-hidden': 'true', text: ic }), n));
     function ir(k) {
       parar();
       tabBtns.forEach((b) => { const on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
       zona.innerHTML = '';
-      put(zona, k === 'aprender' ? aprender() : k === 'practicar' ? practicar() : examen());
+      put(zona, k === 'aprender' ? aprender() : k === 'practicar' ? practicar() : k === 'oral' ? oral() : examen());
     }
 
     const vacio = !C.escenas.length && !C.preguntas.length;
@@ -514,7 +537,170 @@ const Estudio = (() => {
       }
       return wrap;
     }
+
+    /* -------------------- EXAMEN ORAL -------------------- */
+    function bancoOral(max) {
+      const out = [];
+      C.caps.forEach((k) => {
+        if (!k.nombre) return;
+        const txt = k.escenas.join(' ');
+        const kws = claves(txt, 5, 3, C.escenas.join(' '), k.nombre);
+        if (kws.length >= 2) out.push({ tipo: 'explica', pregunta: 'Explica en voz alta: ' + k.nombre + '.', claves: kws, modelo: txt });
+      });
+      if (!out.length) C.escenas.forEach((e) => {
+        const kws = claves(e, 5, 3, C.escenas.join(' '));
+        if (kws.length >= 3) out.push({ tipo: 'explica', pregunta: 'Cuenta lo que sabes sobre «' + kws[0] + '».', claves: kws.slice(1), modelo: e });
+      });
+      C.preguntas.forEach((q) => {
+        if (q.tipo !== 'test') return;
+        const buenas = q.opciones.filter((o) => o.ok).map((o) => o.t);
+        const kws = claves(buenas.join(' '), 4, 3);
+        if (kws.length) out.push({ tipo: 'responde', pregunta: q.enunciado, claves: kws, modelo: buenas.join(' · ') });
+      });
+      return mezcla(out).slice(0, max);
+    }
+
+    function oral() {
+      const wrap = h('div', { class: 'est-exa est-oral' });
+      const mem = leer(id);
+      const nombre = h('input', { class: 'inp', type: 'text', id: 'oral-nombre', placeholder: 'Tu nombre (opcional)', 'aria-label': 'Tu nombre', value: mem.alias || '' });
+      const numSel = h('select', { class: 'inp', id: 'oral-num', 'aria-label': 'Número de preguntas' }, [['3', '3 preguntas'], ['5', '5 preguntas'], ['8', 'Hasta 8 preguntas']].map(([v, t]) => h('option', { value: v, text: t, selected: v === '5' })));
+      const leerChk = h('input', { type: 'checkbox', id: 'oral-leer', checked: 'speechSynthesis' in window });
+      const disponibles = bancoOral(8).length;
+      let micOff = !RECON;
+      put(wrap,
+        h('div', { class: 'est-intro' }, h('h2', { text: 'Examen oral' }),
+          h('p', { class: 'muted', text: 'Te hago una pregunta y respondes hablando, como ante un tribunal. Después te digo qué ideas clave del temario has dicho y cuáles te han faltado, y al final tienes tu nota.' })),
+        mem.mejorOral != null ? h('p', { class: 'exa-mejor' }, '🏅 Tu mejor nota oral: ', h('strong', { text: String(mem.mejorOral).replace('.', ',') }), ' · ' + (mem.intentosOral || 0) + (mem.intentosOral === 1 ? ' intento' : ' intentos')) : null,
+        RECON ? h('p', { class: 'note', text: 'Para pasar tu voz a texto, tu navegador la envía a su servicio de reconocimiento de voz (en Chrome, a Google). Lo que dices no se guarda en Chispa. Si prefieres que no salga nada de tu dispositivo, escribe las respuestas.' })
+          : h('p', { class: 'note', text: 'Este navegador no puede escucharte. Puedes responder escribiendo; para hablar, usa Chrome, Edge o Safari.' }),
+        disponibles ? h('div', { class: 'exa-conf' }, nombre, numSel,
+          'speechSynthesis' in window ? h('label', { class: 'chk' }, leerChk, 'Leerme las preguntas en voz alta') : h('span'),
+          h('button', { class: 'btn primary lg', onclick: () => empezar(bancoOral(+numSel.value)) }, 'Empezar examen oral →'))
+          : h('p', { class: 'muted', text: 'Para el examen oral hacen falta apartados con título o preguntas tipo test. Créala desde un guion con títulos «##» y vuelve aquí.' }));
+
+      function decir(txt) {
+        if (!leerChk.checked || !('speechSynthesis' in window)) return;
+        try {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(txt);
+          const v = speechSynthesis.getVoices().find((x) => /^es[-_]ES/i.test(x.lang)) || speechSynthesis.getVoices().find((x) => /^es/i.test(x.lang));
+          if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'es-ES';
+          speechSynthesis.speak(u);
+        } catch (e) { /* sin voz */ }
+      }
+
+      function empezar(items, esRepeticion) {
+        parar();
+        const alias = limpio(nombre.value);
+        if (alias) guardar(id, { alias: alias });
+        const resp = items.map(() => '');
+        const puntos = items.map(() => null);
+        let k = 0, rec = null, escuchando = false, entregado = false;
+        const cortar = () => { try { if (rec) rec.abort(); } catch (e) { /* nada */ } escuchando = false; try { speechSynthesis.cancel(); } catch (e) { /* nada */ } };
+        limpiar.push(cortar);
+        wrap.innerHTML = '';
+        const cont = h('span', { class: 'exa-cont' });
+        const barra = h('div', { class: 'est-bar' }, h('i'));
+        const caja = h('div', { class: 'exa-caja' });
+        put(wrap, h('div', { class: 'exa-top' }, cont), barra, caja);
+
+        function pinta() {
+          cortar();
+          caja.innerHTML = '';
+          const it = items[k];
+          cont.textContent = 'Pregunta ' + (k + 1) + ' de ' + items.length;
+          barra.firstChild.style.width = Math.round(k / items.length * 100) + '%';
+          const ta = h('textarea', { class: 'inp oral-ta', id: 'oral-resp', rows: 5, placeholder: micOff ? 'Escribe aquí tu respuesta.' : 'Pulsa el micrófono y habla. Lo que digas aparecerá aquí y lo puedes corregir. También puedes escribir.', 'aria-label': 'Tu respuesta' });
+          ta.value = resp[k];
+          const aviso = h('p', { class: 'small oral-aviso', role: 'status', 'aria-live': 'polite' });
+          const mic = h('button', { class: 'oral-mic', type: 'button', 'aria-pressed': 'false', onclick: () => escuchar() }, h('span', { class: 'oral-dot', 'aria-hidden': 'true' }), h('span', { class: 'oral-mic-t', text: '🎤 Responder hablando' }));
+          const pintaMic = () => { mic.classList.toggle('on', escuchando); mic.setAttribute('aria-pressed', escuchando ? 'true' : 'false'); mic.lastChild.textContent = escuchando ? '■ Parar' : '🎤 Responder hablando'; if (micOff) mic.hidden = true; };
+          function escuchar() {
+            if (micOff) return;
+            if (escuchando) { try { rec.stop(); } catch (e) { /* nada */ } return; }
+            try { speechSynthesis.cancel(); } catch (e) { /* nada */ }
+            rec = new RECON();
+            rec.lang = 'es-ES'; rec.continuous = true; rec.interimResults = true;
+            const base = ta.value.trim() ? ta.value.trim() + ' ' : '';
+            rec.onresult = (e) => {
+              let txt = '';
+              for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript + ' ';
+              ta.value = (base + txt).replace(/\s+/g, ' ').trim();
+            };
+            rec.onerror = (e) => {
+              if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { micOff = true; aviso.textContent = 'Aquí no puedo usar el micrófono (no hay permiso o esta página no lo permite). Escribe tu respuesta.'; ta.placeholder = 'Escribe aquí tu respuesta.'; }
+              else if (e.error === 'audio-capture') { micOff = true; aviso.textContent = 'No encuentro ningún micrófono. Escribe tu respuesta.'; }
+              else if (e.error === 'no-speech') aviso.textContent = 'No te he oído. Pulsa otra vez y habla cerca del micrófono.';
+              else if (e.error !== 'aborted') aviso.textContent = 'Se ha cortado la escucha. Puedes pulsar otra vez o escribir.';
+            };
+            rec.onend = () => { escuchando = false; pintaMic(); };
+            try { rec.start(); escuchando = true; aviso.textContent = 'Te escucho…'; } catch (e) { micOff = true; aviso.textContent = 'No he podido activar el micrófono. Escribe tu respuesta.'; }
+            pintaMic();
+          }
+          const fb = h('div', { class: 'oral-fb', 'aria-live': 'polite' });
+          const comprobar = h('button', { class: 'btn primary', onclick: () => {
+            cortar(); pintaMic();
+            resp[k] = ta.value.trim();
+            const toks = norm(resp[k]).split(' ').filter(Boolean);
+            const bien = it.claves.filter((w) => dicha(w, toks));
+            const faltan = it.claves.filter((w) => !dicha(w, toks));
+            const necesarias = it.tipo === 'responde' ? it.claves.length : Math.max(1, Math.ceil(it.claves.length * 0.8));
+            puntos[k] = Math.min(1, bien.length / necesarias);
+            fb.innerHTML = '';
+            put(fb,
+              h('p', { class: 'oral-res ' + (puntos[k] >= 0.6 ? 'ok' : 'ko'), text: (puntos[k] >= 0.6 ? '✓ ' : '✗ ') + 'Has dicho ' + bien.length + ' de ' + it.claves.length + (it.claves.length === 1 ? ' idea clave.' : ' ideas clave.') }),
+              h('div', { class: 'oral-claves' }, bien.map((w) => h('span', { class: 'clave ok', text: '✓ ' + w })), faltan.map((w) => h('span', { class: 'clave no', text: '✗ ' + w }))),
+              h('details', { class: 'oral-modelo' }, h('summary', { text: 'Lo que dice el temario' }), h('p', { text: it.modelo })),
+              h('button', { class: 'btn primary', onclick: () => { if (k < items.length - 1) { k++; pinta(); } else terminar(); } }, k === items.length - 1 ? 'Ver mi nota ✓' : 'Siguiente pregunta →'));
+            comprobar.hidden = true; saltar.hidden = true;
+          } }, 'Comprobar');
+          const saltar = h('button', { class: 'btn ghost', onclick: () => { cortar(); resp[k] = ta.value.trim(); puntos[k] = 0; if (k < items.length - 1) { k++; pinta(); } else terminar(); } }, 'Saltar');
+          put(caja, h('div', { class: 'exa-card' },
+            h('p', { class: 'exa-enun', text: it.pregunta }),
+            h('p', { class: 'small muted', text: it.tipo === 'responde' ? 'Responde con tus palabras, sin opciones.' : 'Pista: hay ' + it.claves.length + (it.claves.length === 1 ? ' idea clave' : ' ideas clave') + ' que conviene mencionar.' }),
+            'speechSynthesis' in window ? h('button', { class: 'btn sm ghost oral-rep', onclick: () => { const v = leerChk.checked; leerChk.checked = true; decir(it.pregunta); leerChk.checked = v; } }, '🔊 Oír la pregunta') : null,
+            mic, ta, aviso),
+            h('div', { class: 'exa-nav' }, h('div', { class: 'grow' }), saltar, comprobar), fb);
+          pintaMic();
+          decir(it.pregunta);
+          if (micOff) setTimeout(() => ta.focus(), 30);
+        }
+
+        function terminar() {
+          if (entregado) return;
+          entregado = true;
+          cortar();
+          const total = puntos.reduce((a, p) => a + (p || 0), 0);
+          const nota = Math.round(total / items.length * 100) / 10;
+          const m = leer(id);
+          guardar(id, { mejorOral: m.mejorOral == null ? nota : Math.max(m.mejorOral, nota), intentosOral: (m.intentosOral || 0) + 1 });
+          try {
+            const all = Resultados.all();
+            all.push({ id: uid(), creacionId: id + ':oral', titulo: C.titulo + ' · Examen oral', alias: alias || 'Anónimo', fecha: Date.now(), puntos: Math.round(total * 10) / 10, max: items.length, respondidas: resp.filter(Boolean).length, total: items.length, respuestas: {} });
+            Resultados.save(all);
+          } catch (e) { /* nada */ }
+          const flojas = items.filter((_, j) => (puntos[j] || 0) < 0.6);
+          const msg = nota >= 9 ? '¡Sobresaliente! Lo explicas muy bien.' : nota >= 7 ? '¡Notable! Repasa las ideas que te faltaron.' : nota >= 5 ? 'Aprobado. Escucha otra vez los apartados flojos.' : 'Todavía no. Escucha la lección en Aprender y vuelve a intentarlo.';
+          barra.firstChild.style.width = '100%';
+          wrap.innerHTML = '';
+          put(wrap, h('div', { class: 'exa-res' },
+            h('div', { class: 'exa-nota' + (nota >= 5 ? ' ok' : ' ko') }, h('small', { text: 'Nota oral' }), h('strong', { text: String(nota).replace('.', ',') }), h('span', { text: '/ 10' })),
+            h('div', {}, h('h2', { text: msg }), h('p', { class: 'muted', text: items.length + (items.length === 1 ? ' pregunta' : ' preguntas') + (esRepeticion ? ' · repaso de las flojas' : '') + '. Lo que has dicho no se guarda.' })),
+            h('div', { class: 'exa-acc' },
+              flojas.length ? h('button', { class: 'btn primary', onclick: () => empezar(mezcla(flojas), true) }, '🔁 Repetir las flojas (' + flojas.length + ')') : null,
+              h('button', { class: 'btn', onclick: () => empezar(bancoOral(+numSel.value)) }, 'Nuevo examen oral'))),
+            h('section', { class: 'exa-fallos' }, h('h3', { text: 'Tus respuestas' }),
+              items.map((it, j) => h('article', { class: 'exa-fallo' },
+                h('p', { class: 'exa-enun sm', text: it.pregunta }),
+                h('p', {}, h('span', { class: (puntos[j] || 0) >= 0.6 ? 'ok' : 'ko', text: Math.round((puntos[j] || 0) * 10) + ' / 10 · ' }), resp[j] ? '«' + resp[j] + '»' : 'Sin respuesta'),
+                h('p', { class: 'small muted', text: 'Ideas clave: ' + it.claves.join(', ') })))));
+        }
+        pinta();
+      }
+      return wrap;
+    }
   }
 
-  return { abrir: abrir, contenido: contenido, guion: guion, tarjetas: tarjetas, verdaderoFalso: verdaderoFalso };
+  return { abrir: abrir, contenido: contenido, guion: guion, tarjetas: tarjetas, verdaderoFalso: verdaderoFalso, claves: claves, dicha: dicha };
 })();

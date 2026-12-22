@@ -124,7 +124,7 @@ const Guion = (() => {
             shape(0, 0, 960, banda, C.teal, { radius: 0 }),
             Object.assign(txt(e, 36, 14, 888, banda - 28, { color: C.white, fontSize: f2, bold: true, lineHeight: 1.25 }), { rol: 'escena' }),
             txt('Escena ' + k + ' de ' + total + (c.nombre ? ' · ' + c.nombre : ''), 36, banda + 8, 420, 26, { color: C.white, fontSize: 14, bold: true, bg: C.ink })
-          ].concat(cr ? [Object.assign(shape(20, 500, 560, 26, C.ink, { radius: 8, color: C.white, fontSize: 14 }), { text: cr })] : [], [back(), next()]), 'fundido'));
+          ].concat(cr ? [Object.assign(shape(20, 500, 560, 26, C.ink, { radius: 8, color: C.white, fontSize: 14 }), { text: cr }, /^https:\/\//.test(med.enlace || '') ? { actions: [{ trigger: 'click', tipo: 'enlace', valor: med.enlace }] } : {})] : [], [back(), next()]), 'fundido'));
           return;
         }
         const claro = k % 2 === 1;

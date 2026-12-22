@@ -297,7 +297,7 @@
     const P = ctx.player;
     n.classList.add('ch-interactive');
     if (!n.hasAttribute('tabindex')) n.tabIndex = 0;
-    if (!n.getAttribute('role')) n.setAttribute('role', 'button');
+    if (!n.getAttribute('role')) n.setAttribute('role', acts.every((a) => a.tipo === 'enlace') ? 'link' : 'button');
     if (!n.getAttribute('aria-label')) {
       const t = el.text || el.frente || el.alt;
       if (t) n.setAttribute('aria-label', t);

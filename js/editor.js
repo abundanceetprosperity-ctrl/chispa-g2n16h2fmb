@@ -261,7 +261,7 @@ const Editor = (() => {
         sec('Fotos y vídeos gratis'),
         h('button', { class: 'btn primary block', onclick: () => Medios.abrir((it) => {
           add(Medios.elemento(it));
-          add({ type: 'shape', forma: 'rect', w: 460, h: 28, x: 20, y: C ? Chispa.sizeOf(C)[1] - 48 : 480, text: 'Crédito: ' + Medios.credito(it), style: { bg: '#1E2A32', color: '#ffffff', radius: 8, fontSize: 14 } });
+          add({ type: 'shape', forma: 'rect', w: 460, h: 28, x: 20, y: C ? Chispa.sizeOf(C)[1] - 48 : 480, text: 'Crédito: ' + Medios.credito(it), style: { bg: '#1E2A32', color: '#ffffff', radius: 8, fontSize: 14 }, actions: Chispa.safeUrl(it.enlace) ? [{ trigger: 'click', tipo: 'enlace', valor: it.enlace }] : [] });
         }) }, '🔎 Buscar foto o vídeo (NASA, Wikimedia, Pexels…)'),
         h('p', { class: 'hint', text: 'NASA, Wikimedia y Openverse no piden clave; Pexels y Pixabay sí (gratis). El crédito del autor se añade solo.' }),
         sec('Imagen'),
